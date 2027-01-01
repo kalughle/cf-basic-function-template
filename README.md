@@ -1,6 +1,6 @@
 # CF Basic Function Template
 
-A CloudFormation template (`cf-basic-function-template.yaml`, v1.0.0) that deploys a basic Python Lambda function with its IAM role and log group, plus optional SNS notifications, error alerting, and EventBridge scheduling. Use it as a starting point for your own functions.
+A CloudFormation template (`cf-basic-function-template.yaml`) that deploys a basic Python Lambda function with its IAM role and log group, plus optional SNS notifications, error alerting, and EventBridge scheduling. Use it as a starting point for your own functions.
 
 The included sample code looks up the AWS account ID and publishes it to an SNS topic.
 
