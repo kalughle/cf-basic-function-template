@@ -1,0 +1,729 @@
+AWSTemplateFormatVersion: 2010-09-09
+Description: A template for a basic Lambda Function
+
+################################################################################
+# NOTES
+################################################################################
+# None
+
+################################################################################
+# METADATA
+################################################################################
+Metadata:
+  AWS::CloudFormation::Interface:
+    ### PARAMETER GROUPS -------------------------------------------------------
+    ParameterGroups:
+    - Label:
+        default: Function Parameters
+      Parameters:
+      - pFunctionName
+      - pFunctionRuntime
+      - pFunctionMemory
+      - pFunctionTimeout
+      - pFunctionLogGroupRetention
+    - Label:
+        default: (OPTIONAL) Communication Parameters
+      Parameters:
+      - pFunctionMessageTopicArn
+      - pFunctionMessageEmail
+      - pFunctionErrorTopicArn
+      - pFunctionErrorEmail
+    - Label:
+        default: (OPTIONAL) Eventbridge Triggers
+      Parameters:
+      - pEventbridgeCronSchedule
+      - pEventbridgeCronScheduleStatus
+    - Label:
+        default: (ADVANCED) Template Version Information
+      Parameters:
+      - pSuggestedStackName
+      - pTemplateFileName
+      - pTemplateVersion
+
+    ### PARAMETER LABELS -------------------------------------------------------
+    ParameterLabels:
+      ## Function Parameters
+      pFunctionName:
+        default: Function Name
+      pFunctionRuntime:
+        default: Function Runtime
+      pFunctionMemory:
+        default: Function Memory
+      pFunctionTimeout:
+        default: Function Timeout
+      pFunctionLogGroupRetention:
+        default: Function LogGroup Retention
+
+      ## (OPTIONAL) Communication Parameters
+      pFunctionMessageTopicArn:
+        default: Function Message Topic ARN
+      pFunctionMessageEmail:
+        default: Function Message Email
+      pFunctionErrorTopicArn:
+        default: Function Error Topic ARN
+      pFunctionErrorEmail:
+        default: Function Error Email
+
+      ## (OPTIONAL) Eventbridge Triggers
+      pEventbridgeCronSchedule:
+        default: Eventbridge Cron Schedule
+      pEventbridgeCronScheduleStatus:
+        default: Eventbridge Cron Schedule Status
+
+      ## (ADVANCED) Template Version Information
+      pSuggestedStackName:
+        default: Suggested Stack Name
+      pTemplateFileName:
+        default: Template Filename
+      pTemplateVersion:
+        default: Template Version
+
+################################################################################
+# PARAMETERS
+################################################################################
+Parameters:
+  ## Function Parameters
+  pFunctionName:
+    Description: The name of the function
+    Type: String
+    Default: cf-basic-function-template
+    AllowedPattern: '^[a-z0-9-]{5,30}$'
+  pFunctionRuntime:
+    Description: The Runtime used by the function
+    Type: String
+    Default: python3.14
+  pFunctionMemory:
+    Description: The Memory assigned to the function
+    Type: Number
+    MinValue: 128
+    MaxValue: 32768
+    Default: 128
+  pFunctionTimeout:
+    Description: The Timeout assigned to the function
+    Type: Number
+    MinValue: 1
+    MaxValue: 1800
+    Default: 10
+  pFunctionLogGroupRetention:
+    Description: The number of days to retain the logs. Select 0 for unlimited retention
+    Type: Number
+    Default: 30
+    AllowedValues:  # Note that these are listed here as they are limited by AWS to only these numbers
+    - 0
+    - 1
+    - 3
+    - 5
+    - 7
+    - 14
+    - 30
+    - 60
+    - 90
+    - 120
+    - 150
+    - 180
+    - 365
+    - 400
+    - 545
+    - 731
+    - 1096
+    - 1827
+    - 2192
+    - 2557
+    - 2922
+    - 3288
+    - 3653
+
+  ## (OPTIONAL) Communication Parameters
+  pFunctionMessageTopicArn:
+    Description: (Optional) The ARN of the existing SNS Topic you wish to send Function Mesages to (Leaving this blank will create a new SNS topic only if "Function Message Email" is also populated)
+    Type: String
+    AllowedPattern: "^$|^arn:(aws|aws-us-gov|aws-cn):sns:[a-z0-9-]+:\\d{12}:[a-zA-Z0-9_-]{1,256}(\\.fifo)?$"
+  pFunctionMessageEmail:
+    Description: (Optional) The Email Address of the target for Function Messages (Populating this field will add the address to either a newly created SNS Topic, or to the Topic specified in "Function Message Topic ARN"). IMPORTANT!! Be sure to accept the subscriptions in your email when they come through
+    Type: String
+    AllowedPattern: "^$|^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$"
+  pFunctionErrorTopicArn:
+    Description: (Optional) The ARN of the existing SNS Topic you wish to send Function Error Alerts to (Leaving this blank will create a new SNS topic only if "Function Error Email" is also populated)
+    Type: String
+    AllowedPattern: "^$|^arn:(aws|aws-us-gov|aws-cn):sns:[a-z0-9-]+:\\d{12}:[a-zA-Z0-9_-]{1,256}(\\.fifo)?$"
+  pFunctionErrorEmail:
+    Description: (Optional) The Email Address of the target for error emails (Populating this field will add the address to either a newly created SNS Topic, or to the Topic specified in "Function Error Topic ARN"). IMPORTANT!! Be sure to accept the subscriptions in your email when they come through
+    Type: String
+    AllowedPattern: "^$|^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$"
+
+  ## (OPTIONAL) Eventbridge Triggers
+  pEventbridgeCronSchedule:
+    Description: (Optional) The cron statement you'd like to use for scheduling this Function (e.g. "cron(0 2 * * ? *)"). Leaving this blank will remove all Eventbridge Schedules and Roles. More information on these statements can be found at https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html#cron-based
+    Type: String
+  pEventbridgeCronScheduleStatus:
+    Description: Enables and Disables the Eventbridge Schedule once provisioning, saving provisioning time
+    Type: String
+    Default: Enabled
+    AllowedValues:
+    - Enabled
+    - Disabled
+
+  ## (ADVANCED) Template Naming/Version Information
+  pSuggestedStackName:
+    Description: An example name for this stack (ex. ExampleStack)
+    Type: String
+    Default: CF-Basic-Function-Template
+  pTemplateFileName:
+    Description: The name of this CloudFormation Template
+    Type: String
+    Default: cf-basic-function-template.yaml
+    AllowedPattern: "^cf-basic-function-template.yaml$"
+  pTemplateVersion:
+    Description: The current version of this CloudFormation template
+    Type: String
+    AllowedValues:
+    - v1.0.0
+
+################################################################################
+# CONDITIONS
+################################################################################
+Conditions:
+  ## Function Log Group Retention
+  cFunctionLogGroupRetentionIsZero:
+    Fn::Equals:
+      - Ref: pFunctionLogGroupRetention
+      - 0
+
+  ## Function Message Topic
+  cFunctionMessageTopicArnProvided:
+    Fn::Not:
+    - Fn::Equals:
+      - Ref: pFunctionMessageTopicArn
+      - ""
+  cFunctionMessageEmailProvided:
+    Fn::Not:
+    - Fn::Equals:
+      - Ref: pFunctionMessageEmail
+      - ""
+  cFunctionMessageTopicArnOrEmailProvided:
+    Fn::Or:
+    - Condition: cFunctionMessageTopicArnProvided
+    - Condition: cFunctionMessageEmailProvided
+  cFunctionMessageTopicArnNotButEmailProvided:
+    Fn::And:
+    - Fn::Not:
+      - Condition: cFunctionMessageTopicArnProvided
+    - Condition: cFunctionMessageEmailProvided
+
+  ## Function Error Topic
+  cFunctionErrorTopicArnProvided:
+    Fn::Not:
+    - Fn::Equals:
+      - Ref: pFunctionErrorTopicArn
+      - ""
+  cFunctionErrorEmailProvided:
+    Fn::Not:
+    - Fn::Equals:
+      - Ref: pFunctionErrorEmail
+      - ""
+  cFunctionErrorTopicArnOrEmailProvided:
+    Fn::Or:
+    - Condition: cFunctionErrorTopicArnProvided
+    - Condition: cFunctionErrorEmailProvided
+  cFunctionErrorTopicArnNotButEmailProvided:
+    Fn::And:
+    - Fn::Not:
+      - Condition: cFunctionErrorTopicArnProvided
+    - Condition: cFunctionErrorEmailProvided
+
+  ## Eventbridge Schedules
+  cEventbridgeCronScheduleProvided:
+    Fn::Not:
+    - Fn::Equals:
+      - Ref: pEventbridgeCronSchedule
+      - ""
+  cEventbridgeCronScheduleEnabled:
+    Fn::Equals:
+    - Ref: pEventbridgeCronScheduleStatus
+    - Enabled
+
+################################################################################
+# MAPPINGS
+################################################################################
+Mappings:
+  ## Maps all regions to their appropriate IANA timezone strings
+  RegionToTimezoneMap:
+    us-east-1:
+      timezone: "America/New_York"
+    us-east-2:
+      timezone: "America/New_York"
+    us-west-1:
+      timezone: "America/Los_Angeles"
+    us-west-2:
+      timezone: "America/Los_Angeles"
+    ca-central-1:
+      timezone: "America/Toronto"
+    ca-west-1:
+      timezone: "America/Edmonton"
+    mx-central-1:
+      timezone: "America/Mexico_City"
+    us-gov-east-1:
+      timezone: "America/New_York"
+    us-gov-west-1:
+      timezone: "America/Los_Angeles"
+    sa-east-1:
+      timezone: "America/Sao_Paulo"
+    eu-west-1:
+      timezone: "Europe/Dublin"
+    eu-west-2:
+      timezone: "Europe/London"
+    eu-west-3:
+      timezone: "Europe/Paris"
+    eu-central-1:
+      timezone: "Europe/Berlin"
+    eu-central-2:
+      timezone: "Europe/Zurich"
+    eu-north-1:
+      timezone: "Europe/Stockholm"
+    eu-south-1:
+      timezone: "Europe/Rome"
+    eu-south-2:
+      timezone: "Europe/Madrid"
+    af-south-1:
+      timezone: "Africa/Johannesburg"
+    il-central-1:
+      timezone: "Asia/Jerusalem"
+    me-south-1:
+      timezone: "Asia/Bahrain"
+    me-central-1:
+      timezone: "Asia/Dubai"
+    ap-south-1:
+      timezone: "Asia/Kolkata"
+    ap-south-2:
+      timezone: "Asia/Kolkata"
+    ap-southeast-1:
+      timezone: "Asia/Singapore"
+    ap-southeast-2:
+      timezone: "Australia/Sydney"
+    ap-southeast-3:
+      timezone: "Asia/Jakarta"
+    ap-southeast-4:
+      timezone: "Australia/Melbourne"
+    ap-southeast-5:
+      timezone: "Asia/Kuala_Lumpur"
+    ap-southeast-6:
+      timezone: "Pacific/Auckland"
+    ap-southeast-7:
+      timezone: "Asia/Bangkok"
+    ap-east-1:
+      timezone: "Asia/Hong_Kong"
+    ap-east-2:
+      timezone: "Asia/Taipei"
+    ap-northeast-1:
+      timezone: "Asia/Tokyo"
+    ap-northeast-2:
+      timezone: "Asia/Seoul"
+    ap-northeast-3:
+      timezone: "Asia/Tokyo"
+    cn-north-1:
+      timezone: "Asia/Shanghai"
+    cn-northwest-1:
+      timezone: "Asia/Shanghai"
+
+################################################################################
+# RESOURCES
+################################################################################
+Resources:
+  ##### ==================== SNS RESOURCES =====================================
+  #### Section Comments
+  ### FUNCTION MESSAGES --------------------------------------------------------
+  ## Function Message Topic
+  FunctionMessageTopic:
+    Type: AWS::SNS::Topic
+    Condition: cFunctionMessageTopicArnNotButEmailProvided
+    Properties:
+      TopicName:
+        Fn::Sub: lambda-${pFunctionName}-message
+      Tags:
+      - Key: Name
+        Value:
+          Fn::Sub: lambda-${pFunctionName}-message
+      - Key: Automation
+        Value: cloudformation
+      - Key: StackName
+        Value:
+          Ref: AWS::StackName
+
+  ## Function Message Topic Subscription
+  FunctionMessageTopicSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: cFunctionMessageEmailProvided
+    Properties:
+      Endpoint:
+        Ref: pFunctionMessageEmail
+      Protocol: email
+      TopicArn:
+        Fn::If:
+        - cFunctionMessageTopicArnProvided
+        - Ref: pFunctionMessageTopicArn
+        - Ref: FunctionMessageTopic
+
+  ### FUNCTION ERRORS ----------------------------------------------------------
+  ## Function Error Topic
+  FunctionErrorTopic:
+    Type: AWS::SNS::Topic
+    Condition: cFunctionErrorTopicArnNotButEmailProvided
+    Properties:
+      TopicName:
+        Fn::Sub: lambda-${pFunctionName}-error
+      Tags:
+      - Key: Name
+        Value:
+          Fn::Sub: lambda-${pFunctionName}-error
+      - Key: Automation
+        Value: cloudformation
+      - Key: StackName
+        Value:
+          Ref: AWS::StackName
+
+  ## Function Error Topic Subscription
+  FunctionErrorTopicSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: cFunctionErrorEmailProvided
+    Properties:
+      Endpoint:
+        Ref: pFunctionErrorEmail
+      Protocol: email
+      TopicArn:
+        Fn::If:
+        - cFunctionErrorTopicArnProvided
+        - Ref: pFunctionErrorTopicArn
+        - Ref: FunctionErrorTopic
+
+  ##### ==================== LAMBDA RESOURCES ==================================
+  #### Section Comments
+  ### LAMBDA IAM RESOURCES -----------------------------------------------------
+  ## Lambda Role
+  LambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName:
+        Fn::Sub: lambda-${pFunctionName}-function-${AWS::Region}
+      Description: A service-enabled role for Lambda execution
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Sid: AllowAssumeRole01
+          Effect: Allow
+          Principal:
+            Service: lambda.amazonaws.com
+          Action: sts:AssumeRole
+          Condition:
+            StringEquals:
+              aws:SourceAccount:
+                Ref: AWS::AccountId
+      Tags:
+      - Key: Name
+        Value:
+          Fn::Sub: lambda-${pFunctionName}-function-${AWS::Region}
+      - Key: Automation
+        Value: cloudformation
+      - Key: StackName
+        Value:
+          Ref: AWS::StackName
+
+  ## Lambda Log Policy
+  LambdaLogPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: _il.lambdalogpolicy
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        # Allow Log Write
+        - Sid: AllowLogWrites
+          Effect: Allow
+          Action:
+          - logs:CreateLogStream
+          - logs:PutLogEvents
+          Resource:
+            Fn::GetAtt: LambdaLogGroup.Arn
+      Roles:
+      - Ref: LambdaRole
+
+  ## Lambda SNS Message Policy
+  LambdaSnsMessagePolicy:
+    Type: AWS::IAM::Policy
+    Condition: cFunctionMessageTopicArnOrEmailProvided
+    Properties:
+      PolicyName: _il.lambdasnsmessagepolicy
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        # Allow Log Write
+        - Sid: AllowSnsPublush
+          Effect: Allow
+          Action:
+          - sns:Publish
+          Resource:
+            Fn::If:
+            - cFunctionMessageTopicArnProvided
+            - Ref: pFunctionMessageTopicArn
+            - Ref: FunctionMessageTopic
+      Roles:
+      - Ref: LambdaRole
+
+  ## Lambda SNS Error Policy
+  LambdaSnsErrorPolicy:
+    Type: AWS::IAM::Policy
+    Condition: cFunctionErrorTopicArnOrEmailProvided
+    Properties:
+      PolicyName: _il.lambdasnserrorpolicy
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        # Allow Log Write
+        - Sid: AllowSnsPublush
+          Effect: Allow
+          Action:
+          - sns:Publish
+          Resource:
+            Fn::If:
+            - cFunctionErrorTopicArnProvided
+            - Ref: pFunctionErrorTopicArn
+            - Ref: FunctionErrorTopic
+      Roles:
+      - Ref: LambdaRole
+
+  ### LAMBDA LOG GROUP RESOURCES -----------------------------------------------
+  ## Lambda Log Group
+  LambdaLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName:
+        Fn::Sub: /aws/lambda/${pFunctionName}
+      RetentionInDays:
+        Fn::If:
+        - cFunctionLogGroupRetentionIsZero
+        - Ref: AWS::NoValue
+        - Ref: pFunctionLogGroupRetention
+      Tags:
+      - Key: Name
+        Value:
+          Fn::Sub: /aws/lambda/${pFunctionName}
+      - Key: Automation
+        Value: cloudformation
+      - Key: StackName
+        Value:
+          Ref: AWS::StackName
+
+  ### LAMBDA FUNCTION ----------------------------------------------------------
+  ## Lambda Function
+  LambdaFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName:
+        Ref: pFunctionName
+      Description: A function that checks it's Account ID and sends that info to SNS
+      Handler: index.lambda_handler
+      Runtime: 
+        Ref: pFunctionRuntime
+      MemorySize:
+        Ref: pFunctionMemory
+      Timeout:
+        Ref: pFunctionTimeout
+      Role:
+        Fn::GetAtt: LambdaRole.Arn
+      Environment:
+        Variables:
+          SNS_TOPIC_ARN:
+            Fn::If:
+            - cFunctionMessageTopicArnProvided
+            - Ref: pFunctionMessageTopicArn
+            - Fn::If:
+              - cFunctionMessageTopicArnNotButEmailProvided
+              - Ref: FunctionMessageTopic
+              - ""
+      Code:
+        ZipFile: |
+          import json
+
+          ##### ========== LAMBDA HANDLER ================================================
+          def lambda_handler(event, context):
+              import boto3, os
+              from botocore.exceptions import ClientError
+
+              ##### ========== HELPER FUNCTIONS ==========================================
+              def send_sns_message(TopicArn,Subject,Message,sns_client):
+                  response = sns_client.publish(
+                      TopicArn=TopicArn,
+                      Subject=Subject,
+                      Message=Message
+                  )
+                  print("RESPONSE: " + str(response))
+
+              ##### ========== MAIN BODY =================================================
+              try:
+                  ### ---------- BOTO CLIENTS --------------------------------------------
+                  sns_client = boto3.client('sns',region_name=os.environ["AWS_DEFAULT_REGION"])
+                  sts_client = boto3.client('sts',region_name=os.environ["AWS_DEFAULT_REGION"])
+
+                  ### ---------- Pull Account Number -------------------------------------
+                  print("Retrieving Account Number")
+                  account_number = sts_client.get_caller_identity()["Account"]
+
+                  ### ---------- TAKE ACTION ---------------------------------------------
+                  TopicArn = os.environ["SNS_TOPIC_ARN"]
+                  Subject  = "[TEST] Lambda Test"
+                  Message  = "This test was executed from account " + account_number
+                  print("Sending SNS Message")
+                  send_sns_message(TopicArn,Subject,Message,sns_client)
+
+              ### ---------- ERROR HANDLING ----------------------------------------------
+              except ClientError as error:
+                  print("A boto3 client error has occured. See below:")
+                  raise error
+              except Exception as error:
+                  print(f"Unexpected {error=}, {type(error)=}")
+                  raise error
+      Tags:
+      - Key: Name
+        Value:
+          Ref: pFunctionName
+      - Key: Automation
+        Value: cloudformation
+      - Key: StackName
+        Value:
+          Ref: AWS::StackName
+
+  ### LAMBDA CLOUDWATCH ALARMS -------------------------------------------------
+  ## Lambda Function Error Alarm
+  LambdaFunctionErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: cFunctionErrorTopicArnOrEmailProvided
+    Properties:
+      AlarmName:
+        Fn::Sub: ${LambdaFunction}-Error
+      AlarmDescription: Triggers when the Lambda function encounters one or more errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+      - Name: FunctionName
+        Value:
+          Ref: LambdaFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+      - Fn::If:
+        - cFunctionErrorTopicArnProvided
+        - Ref: pFunctionErrorTopicArn
+        - Fn::If:
+          - cFunctionErrorTopicArnNotButEmailProvided
+          - Ref: FunctionErrorTopic
+          - ""
+
+  ##### ==================== EVENTBRIDGE RESOURCES =============================
+  #### Section Comments
+  ### EVENTBRIDGE IAM RESOURCES ------------------------------------------------
+  ## Eventbridge Role
+  EventbridgeRole:
+    Type: AWS::IAM::Role
+    Condition: cEventbridgeCronScheduleProvided
+    Properties:
+      RoleName:
+        Fn::Sub: lambda-${pFunctionName}-eventbridge-${AWS::Region}
+      Description: A service-enabled role for Eventbridge execution
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Sid: AllowAssumeRole01
+          Effect: Allow
+          Principal:
+            Service: scheduler.amazonaws.com
+          Action: sts:AssumeRole
+          Condition:
+            StringEquals:
+              aws:SourceAccount:
+                Ref: AWS::AccountId
+      Tags:
+      - Key: Name
+        Value:
+          Fn::Sub: lambda-${pFunctionName}-eventbridge-${AWS::Region}
+      - Key: Automation
+        Value: cloudformation
+      - Key: StackName
+        Value:
+          Ref: AWS::StackName
+
+  ## Eventbridge Policy
+  EventbridgePolicy:
+    Type: AWS::IAM::Policy
+    Condition: cEventbridgeCronScheduleProvided
+    Properties:
+      PolicyName: _il.eventbridgepolicy
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        # Allow Invoke Function
+        - Sid: AllowInvokeFunction
+          Effect: Allow
+          Action:
+          - lambda:InvokeFunction
+          Resource:
+          - Fn::Sub: ${LambdaFunction.Arn}:*
+          - Fn::GetAtt: LambdaFunction.Arn
+      Roles:
+      - Ref: EventbridgeRole
+
+  ### EVENTBRIDGE SCHEDULES ----------------------------------------------------
+  ## Eventbridge Schedule
+  EventbridgeSchedule:
+    Type: AWS::Scheduler::Schedule
+    Condition: cEventbridgeCronScheduleProvided
+    Properties:
+      Description: A repeating schedule to invoke this Lambda Function
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Name:
+        Fn::Sub: lambda-${pFunctionName}
+      ScheduleExpression:
+        Ref: pEventbridgeCronSchedule
+      ScheduleExpressionTimezone:
+        Fn::FindInMap:
+        - RegionToTimezoneMap
+        - Ref: AWS::Region
+        - timezone
+        - DefaultValue: "UTC"
+      State:
+        Fn::If:
+        - cEventbridgeCronScheduleEnabled
+        - ENABLED
+        - DISABLED
+      Target:
+        Arn:
+          Fn::GetAtt: LambdaFunction.Arn
+        RoleArn:
+          Fn::GetAtt: EventbridgeRole.Arn
+
+################################################################################
+# OUTPUTS
+################################################################################
+Outputs:
+  ##### ==================== VERSION OUTPUTS ===================================
+  ## Template Filename
+  TemplateFilename:
+    Description: The current name of this CloudFormation Template
+    Value:
+      Ref: pTemplateFileName
+
+  ## Template Version
+  TemplateVersion:
+    Description: The current version of this CloudFormation template
+    Value:
+      Ref: pTemplateVersion
+
+  ##### ==================== RESOURCE OUTPUTS ==================================
+  ## Lambda Function Name
+  LambdaFunctionName:
+    Description: The Name of the Lambda Function
+    Value:
+      Ref: LambdaFunction
